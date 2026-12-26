@@ -7,6 +7,8 @@
 
 A lightweight, local SMTP mock server for capturing and inspecting emails during development and testing — without sending anything to the outside world.
 
+Website: <https://yoda-jm.github.io/mock-my-mta/>
+
 ![Light mode](docs/screenshots/light-list.png)
 
 ## Why?
@@ -72,7 +74,7 @@ MockMyMTA is a single Go binary that runs an SMTP server on port 1025 and a web 
 - **58 Playwright e2e tests** with screenshots in the report
 - **90+ Go unit tests** across 9 test files
 - Docker-based test execution
-- GitHub Actions CI with Playwright report deployed to GitHub Pages
+- GitHub Actions CI, with the [latest Playwright report](https://yoda-jm.github.io/mock-my-mta/report/) on the website
 
 ## Quick Start
 

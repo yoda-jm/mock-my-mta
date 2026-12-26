@@ -71,6 +71,15 @@ jobs:
         with:
           name: mock-my-mta-${{ matrix.os }}-${{ matrix.arch }}
 
+      # The release action leaves an existing tag where it is: move it to the
+      # commit the binaries were built from.
+      - name: Move the latest tag to this commit
+        run: |
+          gh api -X PATCH "repos/$GITHUB_REPOSITORY/git/refs/tags/latest" -f sha="$GITHUB_SHA" -F force=true \
+            || echo "No latest tag yet: the release step creates it"
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v3
         with:

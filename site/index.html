@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MockMyMTA: catch every email your app sends</title>
+<meta name="description" content="A local SMTP server for development and tests: it captures every email your app sends and shows it in a web page. A single Go binary or a Docker image.">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<style>
+:root { color-scheme: light dark; --bg:#f5f6fa; --panel:#fff; --line:#dee2e6; --text:#212529; --soft:#5c636a; --accent:#0b5ed7; --code:#eef1f6; }
+@media (prefers-color-scheme: dark) {
+  :root { --bg:#212529; --panel:#2b3035; --line:#434a51; --text:#e9ecef; --soft:#adb5bd; --accent:#6ea8fe; --code:#1a1d20; }
+}
+* { box-sizing:border-box; }
+body { margin:0; background:var(--bg); color:var(--text); font:17px/1.6 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; }
+.wrap { max-width:1000px; margin:0 auto; padding:0 20px; }
+header { background:var(--panel); border-bottom:1px solid var(--line); }
+header .wrap { display:flex; flex-wrap:wrap; align-items:center; gap:4px 22px; padding-top:14px; padding-bottom:14px; }
+.brand { display:flex; align-items:center; gap:10px; font-weight:700; font-size:19px; color:var(--text); text-decoration:none; margin-right:auto; }
+.brand img { width:28px; height:28px; }
+a { color:var(--accent); }
+h1 { font-size:clamp(30px,5.5vw,46px); line-height:1.15; letter-spacing:-.02em; margin:56px 0 14px; max-width:17em; text-wrap:balance; }
+.lead { font-size:19px; color:var(--soft); max-width:38em; margin:0 0 24px; }
+h2 { font-size:26px; line-height:1.25; margin:60px 0 12px; }
+h3 { font-size:17px; margin:0 0 4px; }
+p { max-width:42em; }
+pre { background:var(--code); border:1px solid var(--line); border-radius:6px; padding:14px 16px; overflow-x:auto; font-size:14.5px; line-height:1.55; }
+code { font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace; font-size:.92em; }
+pre code { font-size:inherit; }
+.shot { display:block; width:100%; height:auto; border:1px solid var(--line); border-radius:6px; margin-top:28px; }
+.features { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,290px),1fr)); gap:26px 36px; margin-top:20px; }
+.features p { margin:0; color:var(--soft); }
+.table { overflow-x:auto; }
+table { border-collapse:collapse; width:100%; }
+th,td { text-align:left; padding:9px 14px 9px 0; border-bottom:1px solid var(--line); }
+footer { margin-top:64px; border-top:1px solid var(--line); color:var(--soft); font-size:15px; padding:22px 0 40px; }
+</style>
+</head>
+<body>
+<header><div class="wrap">
+  <a class="brand" href="./"><img src="favicon.svg" alt="">MockMyMTA</a>
+  <a href="#install">Install</a>
+  <a href="#tests">In your tests</a>
+  <a href="https://github.com/yoda-jm/mock-my-mta">GitHub</a>
+</div></header>
+<main class="wrap">
+  <h1>Catch every email your app sends</h1>
+  <p class="lead">MockMyMTA is a local SMTP server for development and tests. Your app sends its emails to it, and you read them in a web page. Nothing reaches a real inbox unless you ask it to relay a message.</p>
+  <pre><code>docker run -d -p 8025:8025 -p 1025:1025 vincentleligeour/mock-my-mta</code></pre>
+  <p>Point your app at <code>localhost:1025</code>, then open <code>http://localhost:8025</code>.</p>
+  <picture>
+    <source srcset="images/dark-list.png" media="(prefers-color-scheme: dark)">
+    <img class="shot" src="images/light-list.png" width="1400" height="900" alt="The list of captured emails, with their sender, subject, preview and date, and a search box above.">
+  </picture>
+
+  <h2>What you can do with a captured email</h2>
+  <div class="features">
+    <div><h3>See it as it was sent</h3><p>HTML, plain text and raw source, all the headers, the MIME structure, inline images and attachments.</p></div>
+    <div><h3>Find it</h3><p>Search by sender, subject, date, mailbox or attachment: <code>from:alice has:attachment newer_than:1h</code>.</p></div>
+    <div><h3>Share a link to it</h3><p>Every search, email and tab has its own address.</p></div>
+    <div><h3>Send it on</h3><p>Relay a message to a real SMTP server, by hand or automatically, or download it as an <code>.eml</code> file.</p></div>
+    <div><h3>Watch it arrive</h3><p>The list updates by itself when an email comes in.</p></div>
+    <div><h3>Test the bad days</h3><p>Make the server reject, delay or bounce messages, to see how your app copes.</p></div>
+  </div>
+  <picture>
+    <source srcset="images/dark-email-view.png" media="(prefers-color-scheme: dark)">
+    <img class="shot" src="images/light-email-view.png" width="1400" height="900" loading="lazy" alt="One email open: its sender, recipient and subject, and tabs for the text, the raw source, the headers and the MIME tree.">
+  </picture>
+
+  <h2 id="tests">Wait for an email in your tests</h2>
+  <p>One API call blocks until the email you expect arrives, so a test needs no <code>sleep</code>. It works from Playwright, Cypress, a shell script or any CI job.</p>
+  <pre><code>curl -s "http://localhost:8025/api/emails/wait?query=subject:Welcome&amp;timeout=30s"</code></pre>
+  <p>The rest of the REST API lists, reads, deletes and relays emails: see the <a href="https://github.com/yoda-jm/mock-my-mta#api">README</a>.</p>
+
+  <h2 id="install">Install</h2>
+  <p>Use the <a href="https://hub.docker.com/r/vincentleligeour/mock-my-mta">Docker image</a> above, or a single binary with nothing else to install. These are built from the main branch:</p>
+  <div class="table"><table>
+    <thead><tr><th>System</th><th>Download</th></tr></thead>
+    <tbody>
+    <tr><td>Linux</td><td><a href="https://github.com/yoda-jm/mock-my-mta/releases/download/latest/mock-my-mta-ubuntu-latest-amd64">x86-64</a> · <a href="https://github.com/yoda-jm/mock-my-mta/releases/download/latest/mock-my-mta-ubuntu-latest-arm64">ARM 64-bit</a></td></tr>
+    <tr><td>macOS</td><td><a href="https://github.com/yoda-jm/mock-my-mta/releases/download/latest/mock-my-mta-macos-latest-arm64">Apple silicon</a> · <a href="https://github.com/yoda-jm/mock-my-mta/releases/download/latest/mock-my-mta-macos-latest-amd64">Intel</a></td></tr>
+    <tr><td>Windows</td><td><a href="https://github.com/yoda-jm/mock-my-mta/releases/download/latest/mock-my-mta-windows-latest-amd64">x86-64</a> (add <code>.exe</code> to its name)</td></tr>
+    </tbody>
+  </table></div>
+  <p>With Go installed, you can also build it yourself:</p>
+  <pre><code>git clone https://github.com/yoda-jm/mock-my-mta.git
+cd mock-my-mta
+go build -o server ./cmd/server/
+./server</code></pre>
+</main>
+<footer><div class="wrap">MockMyMTA is free software under the <a href="https://github.com/yoda-jm/mock-my-mta/blob/main/LICENSE">MIT license</a>. <a href="report/">Latest end-to-end test report</a>.</div></footer>
+</body>
+</html>
