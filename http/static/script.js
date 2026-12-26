@@ -1357,13 +1357,16 @@ $(function () {
         // Create the popup HTML
         const popupHTML = `
             <div class="popup-message ${popupClass} alert alert-${type} alert-dismissible fade show">
-                ${message}
+                <span class="popup-text"></span>
                 <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
             </div>
         `;
 
-        // Append the popup to the container
-        const $popup = $(popupHTML).appendTo('#popup-container');
+        // Append the popup to the container. The message can contain server or
+        // email text, so it is set as text and never as HTML.
+        const $popup = $(popupHTML);
+        $popup.find('.popup-text').text(message);
+        $popup.appendTo('#popup-container');
 
         // Automatically remove the popup after 5 seconds
         setTimeout(function() {

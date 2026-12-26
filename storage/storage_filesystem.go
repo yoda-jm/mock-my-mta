@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"strings"
 	"sync"
 
 	"mock-my-mta/log"
@@ -92,14 +93,21 @@ func (s *filesystemStorage) DeleteEmailByID(emailID string) error {
 }
 
 func (s *filesystemStorage) deleteEmailFile(emailID string) error {
-	filePath := s.getEmailFilename(emailID)
+	filePath, err := s.getEmailFilename(emailID)
+	if err != nil {
+		return err
+	}
 	log.Logf(log.DEBUG, "deleting file %v", filePath)
 	return os.Remove(filePath)
 }
 
-// getEmailFilename returns the filename of the email.
-func (s *filesystemStorage) getEmailFilename(emailID string) string {
-	return filepath.Join(s.folder, emailID+s.filesystemType.GetFileSuffix())
+// getEmailFilename returns the filename of the email. The ID can come straight
+// from an API request, so anything that could leave the storage folder is refused.
+func (s *filesystemStorage) getEmailFilename(emailID string) (string, error) {
+	if emailID == "" || strings.ContainsAny(emailID, "/\\\x00") {
+		return "", fmt.Errorf("invalid email ID: %q", emailID)
+	}
+	return filepath.Join(s.folder, emailID+s.filesystemType.GetFileSuffix()), nil
 }
 
 // GetAttachment implements Storage.
@@ -285,7 +293,10 @@ func (s *filesystemStorage) setWithID(emailID string, rawEmail []byte) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	log.Logf(log.INFO, "saving email %v", emailID)
-	emailFilename := s.getEmailFilename(emailID)
+	emailFilename, err := s.getEmailFilename(emailID)
+	if err != nil {
+		return err
+	}
 	file, err := os.Create(emailFilename)
 	if err != nil {
 		return err
@@ -321,7 +332,11 @@ func (s *filesystemStorage) setWithID(emailID string, rawEmail []byte) error {
 }
 
 func (s *filesystemStorage) getRawBody(emailID string) ([]byte, error) {
-	file, err := os.Open(s.getEmailFilename(emailID))
+	emailFilename, err := s.getEmailFilename(emailID)
+	if err != nil {
+		return nil, err
+	}
+	file, err := os.Open(emailFilename)
 	if err != nil {
 		return nil, err
 	}
@@ -340,7 +355,11 @@ func (s *filesystemStorage) getRawBody(emailID string) ([]byte, error) {
 }
 
 func (s *filesystemStorage) loadEmailFromID(emailID string) (*multipart.Multipart, error) {
-	file, err := os.Open(s.getEmailFilename(emailID))
+	emailFilename, err := s.getEmailFilename(emailID)
+	if err != nil {
+		return nil, err
+	}
+	file, err := os.Open(emailFilename)
 	if err != nil {
 		return nil, err
 	}
