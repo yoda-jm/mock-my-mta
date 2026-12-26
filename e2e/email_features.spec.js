@@ -307,11 +307,17 @@ test.describe('Email Feature Tests', () => {
     await takeAndAttachScreenshot(inbox.page, test.info(), 'screenshots/features-filter-after.png');
   });
 
+  // email_dated_recent.eml is dated 2026-04-01, the next most recent one 2025-05-24.
+  // Count the days from that date, with a 30-day margin, so that the tests
+  // give the same result whenever they run.
+  const daysSinceRecentEmail = () =>
+    Math.ceil((Date.now() - Date.parse('2026-04-01T10:00:00Z')) / 86_400_000) + 30;
+
   test('older_than: filter — returns only emails older than the given duration', async () => {
-    // All emails except email_dated_recent (2026-04-01) are older than 1 year
+    // All emails except email_dated_recent (2026-04-01) are older than this
     const totalBefore = await inbox.emailList.pagination.totalEmails();
 
-    await inbox.search.search('older_than:1y');
+    await inbox.search.search(`older_than:${daysSinceRecentEmail()}d`);
     await expect(inbox.emailList.rows().first()).toBeVisible({ timeout: 5000 });
 
     const filtered = await inbox.emailList.pagination.totalEmails();
@@ -321,8 +327,7 @@ test.describe('Email Feature Tests', () => {
   });
 
   test('newer_than: filter — returns only emails newer than the given duration', async () => {
-    // email_dated_recent.eml is dated 2026-04-01; newer_than:30d gives a safe margin
-    await inbox.search.search('newer_than:30d');
+    await inbox.search.search(`newer_than:${daysSinceRecentEmail()}d`);
     await expect(inbox.emailList.rows().first()).toBeVisible({ timeout: 5000 });
 
     expect(await inbox.emailList.pagination.totalEmails()).toBe(1);
