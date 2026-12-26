@@ -179,21 +179,33 @@ func AttachProfiler(router *mux.Router) {
 	router.HandleFunc("/profile", pprof.Handler("profile").ServeHTTP)
 }
 
-func locateFile(filesystem fs.FS, filepath string) (string, error) {
-	if filepath == "/" {
+// locateFile returns the name of the static file that a URL path asks for. The
+// name comes from the listing of the filesystem and never from the request, so a
+// request cannot reach anything else.
+func locateFile(filesystem fs.FS, urlPath string) (string, error) {
+	requested := strings.TrimPrefix(urlPath, "/")
+	if requested == "" {
 		// serve index.html when the root path is requested
-		return "index.html", nil
+		requested = "index.html"
 	}
-	// check if file exists
-	if stat, err := fs.Stat(filesystem, filepath); err == nil && !stat.IsDir() {
-		return filepath, nil
+	located := ""
+	err := fs.WalkDir(filesystem, ".", func(name string, entry fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if !entry.IsDir() && name == requested {
+			located = name
+			return fs.SkipAll
+		}
+		return nil
+	})
+	if err != nil {
+		return "", err
 	}
-	// check if file exists when trimming the leading slash
-	trimmedFilepath := strings.TrimPrefix(filepath, "/")
-	if stat, err := fs.Stat(filesystem, trimmedFilepath); err == nil && !stat.IsDir() {
-		return trimmedFilepath, nil
+	if located == "" {
+		return "", fmt.Errorf("file not found: %v", urlPath)
 	}
-	return "", fmt.Errorf("file not found: %v", filepath)
+	return located, nil
 }
 
 func getFileSystem(staticDir string, debug bool) fs.FS {

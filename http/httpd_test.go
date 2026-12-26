@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"testing/fstest"
 	"time"
 
 	"mock-my-mta/smtp"
@@ -826,6 +827,28 @@ func TestAttachmentDisposition(t *testing.T) {
 		}
 		if disposition != "attachment" || len(params) != 1 || params["filename"] != filename {
 			t.Errorf("%q: got %q with %v", filename, disposition, params)
+		}
+	}
+}
+
+func TestLocateFile(t *testing.T) {
+	filesystem := fstest.MapFS{
+		"index.html":   {Data: []byte("index")},
+		"js/script.js": {Data: []byte("script")},
+	}
+	for urlPath, expected := range map[string]string{
+		"/":                 "index.html",
+		"/index.html":       "index.html",
+		"/js/script.js":     "js/script.js",
+		"/js":               "",
+		"/missing.css":      "",
+		"/../index.html":    "",
+		"/js/../index.html": "",
+		"//etc/passwd":      "",
+	} {
+		name, err := locateFile(filesystem, urlPath)
+		if name != expected || (err != nil) != (expected == "") {
+			t.Errorf("%q: got %q, %v, expected %q", urlPath, name, err, expected)
 		}
 	}
 }
