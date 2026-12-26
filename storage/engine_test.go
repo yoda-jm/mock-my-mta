@@ -117,91 +117,51 @@ func TestNewEngineOneStorageLayer(t *testing.T) {
 	}
 }
 
-func TestEngineSetWithNoDate(t *testing.T) {
-	// Test that Engine.Set calls the correct method in the storage layer
+// setAndGetRawEmail stores a message with the given header, checks the call made
+// to the storage layer and returns the raw email that the layer received.
+func setAndGetRawEmail(t *testing.T, header mail.Header) string {
+	t.Helper()
 	engine := newTestEngine(newMockStorageLayer(getMockConfiguration(mockConfigurationTypeNoUnimplementedMethods)))
-	_, err := engine.Set(&mail.Message{Header: mail.Header{}})
-	if err != nil {
+	if _, err := engine.Set(&mail.Message{Header: header}); err != nil {
 		t.Errorf("Unexpected error: %v", err)
 	}
-	// check that the correct method has been called
-	mockStorageLayer := engine.allLayers[0].(*mockStorageLayer)
-	if _, found := mockStorageLayer.calls["setWithID"]; !found {
-		t.Errorf("Expected setWithID to be called")
+	// check that the correct method has been called with the correct arguments
+	args, found := engine.allLayers[0].(*mockStorageLayer).calls["setWithID"]
+	if !found {
+		t.Fatalf("Expected setWithID to be called")
 	}
-	// check that the correct arguments have been passed
-	if len(mockStorageLayer.calls["setWithID"]) != 2 {
-		t.Errorf("Expected two arguments, got %v", len(mockStorageLayer.calls["setWithID"]))
+	if len(args) != 2 {
+		t.Fatalf("Expected two arguments, got %v", len(args))
 	}
-	if mockStorageLayer.calls["setWithID"][0] == "" {
+	if args[0] == "" {
 		t.Errorf("Expected to pass email ID, got empty string")
 	}
-	if mockStorageLayer.calls["setWithID"][1] == nil {
-		t.Errorf("Expected non-nil rawEmail bytes, got nil")
+	rawEmail, ok := args[1].([]byte)
+	if !ok || rawEmail == nil {
+		t.Fatalf("Expected non-nil rawEmail bytes, got %v", args[1])
 	}
-	rawEmail := mockStorageLayer.calls["setWithID"][1].([]byte)
-	rawStr := string(rawEmail)
-	if !strings.Contains(rawStr, "Date:") {
-		t.Errorf("Expected raw email to contain Date header, got %q", rawStr)
+	return string(rawEmail)
+}
+
+func TestEngineSetWithNoDate(t *testing.T) {
+	if raw := setAndGetRawEmail(t, mail.Header{}); !strings.Contains(raw, "Date:") {
+		t.Errorf("Expected raw email to contain Date header, got %q", raw)
 	}
 }
 
 func TestEngineSetWithDate(t *testing.T) {
-	// Test that Engine.Set calls the correct method in the storage layer
-	engine := newTestEngine(newMockStorageLayer(getMockConfiguration(mockConfigurationTypeNoUnimplementedMethods)))
-	date := time.Now()
-	_, err := engine.Set(&mail.Message{Header: mail.Header{"Date": []string{date.Format(time.RFC1123Z)}}})
-	if err != nil {
-		t.Errorf("Unexpected error: %v", err)
-	}
-	// check that the correct method has been called
-	mockStorageLayer := engine.allLayers[0].(*mockStorageLayer)
-	if _, found := mockStorageLayer.calls["setWithID"]; !found {
-		t.Errorf("Expected setWithID to be called")
-	}
-	// check that the correct arguments have been passed
-	if len(mockStorageLayer.calls["setWithID"]) != 2 {
-		t.Errorf("Expected two arguments, got %v", len(mockStorageLayer.calls["setWithID"]))
-	}
-	if mockStorageLayer.calls["setWithID"][0] == "" {
-		t.Errorf("Expected to pass email ID, got empty string")
-	}
-	if mockStorageLayer.calls["setWithID"][1] == nil {
-		t.Errorf("Expected non-nil rawEmail bytes, got nil")
-	}
-	rawEmail := mockStorageLayer.calls["setWithID"][1].([]byte)
 	// The raw bytes should contain the original date header
-	if !strings.Contains(string(rawEmail), date.Format(time.RFC1123Z)) {
-		t.Errorf("Expected raw email to contain date %v, got %q", date.Format(time.RFC1123Z), string(rawEmail))
+	date := time.Now().Format(time.RFC1123Z)
+	if raw := setAndGetRawEmail(t, mail.Header{"Date": []string{date}}); !strings.Contains(raw, date) {
+		t.Errorf("Expected raw email to contain date %v, got %q", date, raw)
 	}
 }
 
 func TestEngineSetWithInvalidDate(t *testing.T) {
-	// Test that Engine.Set set current date when the date is invalid
-	engine := newTestEngine(newMockStorageLayer(getMockConfiguration(mockConfigurationTypeNoUnimplementedMethods)))
-	_, err := engine.Set(&mail.Message{Header: mail.Header{"Date": []string{"invalid-date"}}})
-	if err != nil {
-		t.Errorf("Unexpected error: %v", err)
-	}
-	// check that the correct method has been called
-	mockStorageLayer := engine.allLayers[0].(*mockStorageLayer)
-	if _, found := mockStorageLayer.calls["setWithID"]; !found {
-		t.Errorf("Expected setWithID to be called")
-	}
-	// check that the correct arguments have been passed
-	if len(mockStorageLayer.calls["setWithID"]) != 2 {
-		t.Errorf("Expected two arguments, got %v", len(mockStorageLayer.calls["setWithID"]))
-	}
-	if mockStorageLayer.calls["setWithID"][0] == "" {
-		t.Errorf("Expected to pass email ID, got empty string")
-	}
-	if mockStorageLayer.calls["setWithID"][1] == nil {
-		t.Errorf("Expected non-nil rawEmail bytes, got nil")
-	}
-	rawEmail := mockStorageLayer.calls["setWithID"][1].([]byte)
-	rawStr := string(rawEmail)
-	if !strings.Contains(rawStr, "Date:") {
-		t.Errorf("Expected raw email to contain Date header, got %q", rawStr)
+	// The current date replaces an invalid one
+	raw := setAndGetRawEmail(t, mail.Header{"Date": []string{"invalid-date"}})
+	if !strings.Contains(raw, "Date:") || strings.Contains(raw, "invalid-date") {
+		t.Errorf("Expected raw email to contain a valid Date header, got %q", raw)
 	}
 }
 

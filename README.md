@@ -86,6 +86,8 @@ docker compose up server -d
 # Web UI: http://localhost:8025
 ```
 
+The container runs as the user `app` (UID 10001), not as root. To keep using a volume created by an earlier image, [change its owner once](DOCKERHUB.md#upgrading-an-existing-volume).
+
 ### From source
 
 ```bash

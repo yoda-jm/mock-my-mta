@@ -23,11 +23,7 @@ test.describe('Email Display Tests', () => {
 
   test('Email header shows ID, To and CC fields', async () => {
     // email_various_headers.eml has Cc, display-name From, and explicit To
-    await inbox.search.search('subject:Email with Various Headers');
-    await expect(inbox.emailList.rows().first()).toBeVisible({ timeout: 5000 });
-    await inbox.emailList.firstRow().open();
-
-    await expect(inbox.emailView.locator).toBeVisible();
+    await inbox.openFirstMatch('subject:Email with Various Headers');
 
     const header = inbox.emailView.header;
     await expect(header).toContainText('ID:');
@@ -39,11 +35,7 @@ test.describe('Email Display Tests', () => {
 
   test('From display name shown in header with email as tooltip', async () => {
     // email_various_headers.eml has From: "Sender Name" <sender@example.com>
-    await inbox.search.search('subject:Email with Various Headers');
-    await expect(inbox.emailList.rows().first()).toBeVisible({ timeout: 5000 });
-    await inbox.emailList.firstRow().open();
-
-    await expect(inbox.emailView.locator).toBeVisible();
+    await inbox.openFirstMatch('subject:Email with Various Headers');
 
     // Header From paragraph should contain the display name
     await expect(inbox.emailView.header).toContainText('Sender Name');
@@ -69,18 +61,11 @@ test.describe('Email Display Tests', () => {
   // ── Decoding ─────────────────────────────────────────────────────────────
 
   test('Quoted-printable body decoded correctly — non-ASCII chars visible', async () => {
-    await inbox.search.search('subject:Quoted-Printable French Characters');
-    await expect(inbox.emailList.rows().first()).toBeVisible({ timeout: 5000 });
-    await inbox.emailList.firstRow().open();
-
-    await expect(inbox.emailView.locator).toBeVisible();
+    await inbox.openFirstMatch('subject:Quoted-Printable French Characters');
 
     // The plain-text tab is selected by default for this plain-text-only email
     // Decoded QP should show the actual UTF-8 characters, not escape sequences
-    const bodyText = await inbox.page.evaluate(() => {
-      const host = document.querySelector('.email-content');
-      return host?.shadowRoot?.textContent ?? '';
-    });
+    const bodyText = await inbox.emailView.bodyText();
 
     expect(bodyText).toContain('élève');
     expect(bodyText).toContain('café');
@@ -90,27 +75,16 @@ test.describe('Email Display Tests', () => {
   });
 
   test('Base64 encoded body decoded correctly', async () => {
-    await inbox.search.search('subject:Base64 Encoded Body');
-    await expect(inbox.emailList.rows().first()).toBeVisible({ timeout: 5000 });
-    await inbox.emailList.firstRow().open();
+    await inbox.openFirstMatch('subject:Base64 Encoded Body');
 
-    await expect(inbox.emailView.locator).toBeVisible();
-
-    const bodyText = await inbox.page.evaluate(() => {
-      const host = document.querySelector('.email-content');
-      return host?.shadowRoot?.textContent ?? '';
-    });
+    const bodyText = await inbox.emailView.bodyText();
 
     expect(bodyText).toContain('Hello World! This body is base64 encoded.');
     await screenshotLocator(inbox.emailView.locator, test.info(), 'screenshots/display-base64-decoded.png');
   });
 
   test('CID images are rewritten to API endpoint in rendered HTML body', async () => {
-    await inbox.search.search('subject:Test CID Image Only');
-    await expect(inbox.emailList.rows().first()).toBeVisible({ timeout: 5000 });
-    await inbox.emailList.firstRow().open();
-
-    await expect(inbox.emailView.locator).toBeVisible();
+    await inbox.openFirstMatch('subject:Test CID Image Only');
 
     // Wait for body to render then inspect the shadow DOM image src
     // The server rewrites src="cid:myimage123" → src="/api/emails/{id}/cid/myimage123"
@@ -144,11 +118,7 @@ test.describe('Email Display Tests', () => {
   // ── External images ───────────────────────────────────────────────────────
 
   test('External images are hidden by default and shown when toggled on', async () => {
-    await inbox.search.search('subject:Test External Image Only');
-    await expect(inbox.emailList.rows().first()).toBeVisible({ timeout: 5000 });
-    await inbox.emailList.firstRow().open();
-
-    await expect(inbox.emailView.locator).toBeVisible();
+    await inbox.openFirstMatch('subject:Test External Image Only');
 
     // Toggle starts unchecked — external images must be hidden
     await expect(inbox.emailView.externalImagesToggle).not.toBeChecked();
@@ -266,33 +236,19 @@ test.describe('Email Display Tests', () => {
   });
 
   test('Email without Content-Type header displays body as plain text', async () => {
-    await inbox.search.search('subject:Email Without Content-Type Header');
-    await expect(inbox.emailList.rows().first()).toBeVisible({ timeout: 5000 });
-    await inbox.emailList.firstRow().open();
-
-    await expect(inbox.emailView.locator).toBeVisible();
+    await inbox.openFirstMatch('subject:Email Without Content-Type Header');
 
     // The body should be displayed — the email defaults to text/plain per RFC 2822
-    const bodyText = await inbox.page.evaluate(() => {
-      const host = document.querySelector('.email-content');
-      return host?.shadowRoot?.textContent ?? '';
-    });
+    const bodyText = await inbox.emailView.bodyText();
     expect(bodyText).toContain('no Content-Type header');
 
     await screenshotLocator(inbox.emailView.locator, test.info(), 'screenshots/display-no-content-type.png');
   });
 
   test('ISO-8859-1 charset email body decoded correctly', async () => {
-    await inbox.search.search('subject:ISO-8859-1 Charset Email');
-    await expect(inbox.emailList.rows().first()).toBeVisible({ timeout: 5000 });
-    await inbox.emailList.firstRow().open();
+    await inbox.openFirstMatch('subject:ISO-8859-1 Charset Email');
 
-    await expect(inbox.emailView.locator).toBeVisible();
-
-    const bodyText = await inbox.page.evaluate(() => {
-      const host = document.querySelector('.email-content');
-      return host?.shadowRoot?.textContent ?? '';
-    });
+    const bodyText = await inbox.emailView.bodyText();
 
     // After proper charset decoding, should show French characters
     expect(bodyText).toContain('Café');
@@ -349,10 +305,7 @@ test.describe('Email Display Tests', () => {
 
   test('MIME tree tab shows structure', async () => {
     // Use a multipart email for a more interesting tree
-    await inbox.search.search('subject:Important information');
-    await expect(inbox.emailList.rows().first()).toBeVisible({ timeout: 5000 });
-    await inbox.emailList.firstRow().open();
-    await expect(inbox.emailView.locator).toBeVisible();
+    await inbox.openFirstMatch('subject:Important information');
 
     // Click the "mime-tree" tab
     const mimeTab = inbox.page.locator('[data-testid="email-body-version-tab-mime-tree"]');

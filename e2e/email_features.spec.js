@@ -72,11 +72,7 @@ test.describe('Email Feature Tests', () => {
 
   test('Body version tabs — switch between HTML, plain-text and raw', async () => {
     // The Apple Watch email has html, plain-text, watch-html and raw versions
-    await inbox.search.search('subject:Apple Watch Example');
-    await expect(inbox.emailList.rows().first()).toBeVisible({ timeout: 5000 });
-    await inbox.emailList.firstRow().open();
-
-    await expect(inbox.emailView.locator).toBeVisible();
+    await inbox.openFirstMatch('subject:Apple Watch Example');
 
     const { bodyVersions } = inbox.emailView;
 
@@ -101,11 +97,7 @@ test.describe('Email Feature Tests', () => {
   });
 
   test('Watch-HTML body version tab is present for Apple Watch email', async () => {
-    await inbox.search.search('subject:Apple Watch Example');
-    await expect(inbox.emailList.rows().first()).toBeVisible({ timeout: 5000 });
-    await inbox.emailList.firstRow().open();
-
-    await expect(inbox.emailView.locator).toBeVisible();
+    await inbox.openFirstMatch('subject:Apple Watch Example');
 
     // watch-html is a non-standard version only present in Apple Watch emails
     const watchTab = inbox.emailView.bodyVersions.tab('watch-html');
@@ -116,10 +108,7 @@ test.describe('Email Feature Tests', () => {
     await expect(watchTab).toHaveClass(/active/);
 
     // The watch-html body should render with actual content
-    const bodyText = await inbox.page.evaluate(() => {
-      const host = document.querySelector('.email-content');
-      return host?.shadowRoot?.textContent ?? '';
-    });
+    const bodyText = await inbox.emailView.bodyText();
     expect(bodyText).toContain('Watch HTML part');
 
     await screenshotLocator(inbox.emailView.locator, test.info(), 'screenshots/features-watch-html-tab.png');
@@ -279,32 +268,34 @@ test.describe('Email Feature Tests', () => {
     await takeAndAttachScreenshot(inbox.page, test.info(), 'screenshots/features-filter-from.png');
   });
 
+  // Checks a date filter on one email: the first query finds it, the second does not.
+  const checkDateFilter = async (matching, notMatching, screenshot) => {
+    await inbox.search.search(matching);
+    await expect(inbox.emailList.rows().first()).toBeVisible({ timeout: 5000 });
+    expect(await inbox.emailList.pagination.totalEmails()).toBe(1);
+
+    await inbox.search.search(notMatching);
+    await expect(inbox.emailList.emptyMessage()).toBeVisible({ timeout: 5000 });
+    expect(await inbox.emailList.pagination.totalEmails()).toBe(0);
+    await takeAndAttachScreenshot(inbox.page, test.info(), screenshot);
+  };
+
   test('before: filter — returns only emails before given date', async () => {
     // Combine with subject: to avoid matching zero-date emails (no Date header
     // → time.Time{} which sorts before any real date and would match before:)
     // email_dated_old.eml subject is "Old Email from 2020", dated 2020-06-15
-    await inbox.search.search('subject:"Old Email from 2020" before:2021-01-01');
-    await expect(inbox.emailList.rows().first()).toBeVisible({ timeout: 5000 });
-    expect(await inbox.emailList.pagination.totalEmails()).toBe(1);
-
-    // Same email dated 2020-06-15 must NOT appear when cut-off is before that date
-    await inbox.search.search('subject:"Old Email from 2020" before:2020-01-01');
-    await expect(inbox.emailList.emptyMessage()).toBeVisible({ timeout: 5000 });
-    expect(await inbox.emailList.pagination.totalEmails()).toBe(0);
-    await takeAndAttachScreenshot(inbox.page, test.info(), 'screenshots/features-filter-before.png');
+    await checkDateFilter(
+      'subject:"Old Email from 2020" before:2021-01-01',
+      'subject:"Old Email from 2020" before:2020-01-01',
+      'screenshots/features-filter-before.png');
   });
 
   test('after: filter — returns only emails after given date', async () => {
     // email_dated_recent.eml is dated 2026-04-01 — only match after 2026-01-01
-    await inbox.search.search('subject:"Recent Email from 2026" after:2026-01-01');
-    await expect(inbox.emailList.rows().first()).toBeVisible({ timeout: 5000 });
-    expect(await inbox.emailList.pagination.totalEmails()).toBe(1);
-
-    // Same email should not appear for a far-future after: date
-    await inbox.search.search('subject:"Recent Email from 2026" after:2099-12-31');
-    await expect(inbox.emailList.emptyMessage()).toBeVisible({ timeout: 5000 });
-    expect(await inbox.emailList.pagination.totalEmails()).toBe(0);
-    await takeAndAttachScreenshot(inbox.page, test.info(), 'screenshots/features-filter-after.png');
+    await checkDateFilter(
+      'subject:"Recent Email from 2026" after:2026-01-01',
+      'subject:"Recent Email from 2026" after:2099-12-31',
+      'screenshots/features-filter-after.png');
   });
 
   // email_dated_recent.eml is dated 2026-04-01, the next most recent one 2025-05-24.

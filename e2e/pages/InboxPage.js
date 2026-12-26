@@ -1,5 +1,6 @@
 'use strict';
 
+const { expect } = require('@playwright/test');
 const { SearchSection }          = require('../sections/SearchSection');
 const { EmailListSection }       = require('../sections/EmailListSection');
 const { EmailViewSection }       = require('../sections/EmailViewSection');
@@ -39,6 +40,17 @@ class InboxPage {
   async goto() {
     await this.page.goto('/');
     await this.page.waitForSelector('[data-testid="email-list-body"]');
+  }
+
+  /**
+   * Search, then open the first email found.
+   * @param {string} query
+   */
+  async openFirstMatch(query) {
+    await this.search.search(query);
+    await expect(this.emailList.rows().first()).toBeVisible({ timeout: 5000 });
+    await this.emailList.firstRow().open();
+    await expect(this.emailView.locator).toBeVisible();
   }
 
   /**

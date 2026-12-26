@@ -666,62 +666,43 @@ $(function () {
         updateBulkToolbar();
     });
 
-    $('#bulk-delete').click(function () {
-        if (selectedEmailIds.size === 0) return;
-        if (!confirm('Delete ' + selectedEmailIds.size + ' email(s)?')) return;
+    // Run a bulk action on the selected emails, then refresh the list.
+    function runBulkAction(action, doneText, failedText, errorText) {
         $.ajax({
-            url: '/api/emails/bulk-delete',
+            url: '/api/emails/' + action,
             type: 'POST',
             contentType: 'application/json',
             data: JSON.stringify({ ids: Array.from(selectedEmailIds) }),
             success: function (data) {
-                showPopup(data.succeeded.length + ' email(s) deleted', 'success');
-                if (data.failed && data.failed.length > 0) {
-                    showPopup(data.failed.length + ' email(s) failed to delete', 'warning');
+                const succeeded = data.succeeded || [];
+                const failed = data.failed || [];
+                showPopup(succeeded.length + ' email(s) ' + doneText, 'success');
+                if (failed.length > 0) {
+                    showPopup(failed.length + ' email(s) ' + failedText, 'warning');
                 }
                 clearSelection();
                 refreshEmailList();
             },
             error: function () {
-                showPopup('Bulk delete failed', 'error');
+                showPopup(errorText, 'error');
             }
         });
+    }
+
+    $('#bulk-delete').click(function () {
+        if (selectedEmailIds.size === 0) return;
+        if (!confirm('Delete ' + selectedEmailIds.size + ' email(s)?')) return;
+        runBulkAction('bulk-delete', 'deleted', 'failed to delete', 'Bulk delete failed');
     });
 
     $('#bulk-mark-read').click(function () {
         if (selectedEmailIds.size === 0) return;
-        $.ajax({
-            url: '/api/emails/bulk-mark-read',
-            type: 'POST',
-            contentType: 'application/json',
-            data: JSON.stringify({ ids: Array.from(selectedEmailIds) }),
-            success: function (data) {
-                showPopup(data.succeeded.length + ' email(s) marked as read', 'success');
-                clearSelection();
-                refreshEmailList();
-            },
-            error: function () {
-                showPopup('Bulk mark read failed', 'error');
-            }
-        });
+        runBulkAction('bulk-mark-read', 'marked as read', 'failed to mark as read', 'Bulk mark read failed');
     });
 
     $('#bulk-mark-unread').click(function () {
         if (selectedEmailIds.size === 0) return;
-        $.ajax({
-            url: '/api/emails/bulk-mark-unread',
-            type: 'POST',
-            contentType: 'application/json',
-            data: JSON.stringify({ ids: Array.from(selectedEmailIds) }),
-            success: function (data) {
-                showPopup(data.succeeded.length + ' email(s) marked as unread', 'success');
-                clearSelection();
-                refreshEmailList();
-            },
-            error: function () {
-                showPopup('Bulk mark unread failed', 'error');
-            }
-        });
+        runBulkAction('bulk-mark-unread', 'marked as unread', 'failed to mark as unread', 'Bulk mark unread failed');
     });
 
     $('#bulk-release').click(function () {
@@ -1028,7 +1009,7 @@ $(function () {
             success: function (data) {
                 let text = '';
                 // Sort headers for consistent display
-                const keys = Object.keys(data).sort();
+                const keys = Object.keys(data).sort((a, b) => a.localeCompare(b));
                 for (const key of keys) {
                     for (const value of data[key]) {
                         text += key + ': ' + value + '\n';
@@ -1053,6 +1034,13 @@ $(function () {
             }
         });
     }
+
+    // Body tab that shows each content type
+    const bodyTabs = {
+        'text/html': { version: 'html', label: 'HTML' },
+        'text/plain': { version: 'plain-text', label: 'plain-text' },
+        'text/watch-html': { version: 'watch-html', label: 'watch-html' },
+    };
 
     function renderMimeTreeNode(node, emailId, depth) {
         const container = $('<div>').addClass(depth > 0 ? 'mime-node' : '');
@@ -1094,33 +1082,14 @@ $(function () {
             const isAttachment = node.disposition && node.disposition.startsWith('attachment');
 
             // "view" action — switch to the matching body tab for non-attachment body parts
-            if (ct === 'text/html' && !isAttachment) {
+            const bodyTab = bodyTabs[ct];
+            if (bodyTab && !isAttachment) {
                 actions.append(
                     $('<a href="#" class="text-primary">').html('<i class="bi bi-eye"></i> view')
-                        .attr('title', 'Switch to HTML tab')
+                        .attr('title', 'Switch to ' + bodyTab.label + ' tab')
                         .click(function(e) {
                             e.preventDefault();
-                            const tab = $('[data-testid="email-body-version-tab-html"]');
-                            if (tab.length) tab.click();
-                        })
-                );
-            } else if (ct === 'text/plain' && !isAttachment) {
-                actions.append(
-                    $('<a href="#" class="text-primary">').html('<i class="bi bi-eye"></i> view')
-                        .attr('title', 'Switch to plain-text tab')
-                        .click(function(e) {
-                            e.preventDefault();
-                            const tab = $('[data-testid="email-body-version-tab-plain-text"]');
-                            if (tab.length) tab.click();
-                        })
-                );
-            } else if (ct === 'text/watch-html' && !isAttachment) {
-                actions.append(
-                    $('<a href="#" class="text-primary">').html('<i class="bi bi-eye"></i> view')
-                        .attr('title', 'Switch to watch-html tab')
-                        .click(function(e) {
-                            e.preventDefault();
-                            const tab = $('[data-testid="email-body-version-tab-watch-html"]');
+                            const tab = $('[data-testid="email-body-version-tab-' + bodyTab.version + '"]');
                             if (tab.length) tab.click();
                         })
                 );

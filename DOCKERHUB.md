@@ -77,6 +77,23 @@ volumes:
   email-data:
 ```
 
+### Upgrading an existing volume
+
+The container no longer runs as root, but as the user `app` (UID and GID 10001). A volume created by an earlier image still belongs to root, so new emails cannot be saved in it. Change its owner once, after pulling the new image:
+
+```bash
+docker compose run --rm --user root mock-smtp chown -R app:app /app/new-data
+```
+
+Without Docker Compose:
+
+```bash
+docker run --rm --user root -v email-data:/app/new-data \
+  vincentleligeour/mock-my-mta chown -R app:app /app/new-data
+```
+
+A folder of the host mounted on `/app/new-data` needs the same command, with its path instead of `email-data`. New volumes need nothing.
+
 ### With config file
 
 ```bash

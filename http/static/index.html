@@ -67,7 +67,7 @@
             <div class="search-box">
                 <div class="search-input-container">
                     <div id="suggestion-display"></div>
-                    <input type="text" class="form-control" placeholder="Search emails..." data-testid="search-input">
+                    <input type="text" class="form-control" id="search-input" aria-label="Search emails" placeholder="Search emails..." data-testid="search-input">
                 </div>
                 <i class="bi bi-question-circle ms-2 icon" id="show-syntax-help" title="Show syntax help" data-testid="search-syntax-help-button"></i>
                 <i class="bi bi-x-lg ms-2 icon" data-testid="search-clear-button"></i>
@@ -117,7 +117,7 @@
                 <table class="email-table">
                     <thead>
                         <tr>
-                            <th class="checkbox-col"><input type="checkbox" class="form-check-input" id="select-all-checkbox" data-testid="select-all-checkbox" title="Select all"></th>
+                            <th class="checkbox-col"><input type="checkbox" class="form-check-input" id="select-all-checkbox" data-testid="select-all-checkbox" title="Select all" aria-label="Select all"></th>
                             <th class="to-col">To</th>
                             <th class="preview-col">Preview</th>
                             <th class="attachment-col"><!-- has attachment --></th>
@@ -227,14 +227,14 @@
                                 <input class="form-check-input" type="radio" name="senderOption" id="senderOriginal"
                                     value="original" checked data-testid="release-modal-sender-original-radio">
                                 <label class="form-check-label" for="senderOriginal">Original Sender</label>
-                                <input type="text" class="form-control" id="originalSender" readonly
+                                <input type="text" class="form-control" id="originalSender" aria-label="Original sender address" readonly
                                     value="" data-testid="release-modal-original-sender-input">
                             </div>
                             <div class="form-check">
                                 <input class="form-check-input" type="radio" name="senderOption" id="senderOverride"
                                     value="override" data-testid="release-modal-sender-override-radio">
                                 <label class="form-check-label" for="senderOverride">Override Sender</label>
-                                <input type="text" class="form-control" id="overrideSender"
+                                <input type="text" class="form-control" id="overrideSender" aria-label="Override sender address"
                                     placeholder="Enter override sender" disabled data-testid="release-modal-override-sender-input">
                             </div>
                         </div>
@@ -245,14 +245,14 @@
                                 <input class="form-check-input" type="radio" name="receiversOption" id="receiversOriginal"
                                     value="original" checked data-testid="release-modal-receivers-original-radio">
                                 <label class="form-check-label" for="receiversOriginal">Original Receivers</label>
-                                <input type="text" class="form-control" id="originalReceivers" readonly
+                                <input type="text" class="form-control" id="originalReceivers" aria-label="Original receiver addresses" readonly
                                     value="receiver1@example.com, receiver2@example.com" data-testid="release-modal-original-receivers-input">
                             </div>
                             <div class="form-check">
                                 <input class="form-check-input" type="radio" name="receiversOption" id="receiversOverride"
                                     value="override" data-testid="release-modal-receivers-override-radio">
                                 <label class="form-check-label" for="receiversOverride">Override Receivers</label>
-                                <input type="text" class="form-control" id="overrideReceivers"
+                                <input type="text" class="form-control" id="overrideReceivers" aria-label="Override receiver addresses"
                                     placeholder="Enter override receivers" disabled data-testid="release-modal-override-receivers-input">
                             </div>
                         </div>
@@ -276,26 +276,26 @@
           <div class="modal-body">
             <p class="text-muted" style="font-size:0.85em;">Configure chaos testing behavior. Changes take effect immediately for new SMTP connections.</p>
             <div class="mb-3">
-              <label class="form-label">Reject rate (%)</label>
+              <label for="settings-reject-rate" class="form-label">Reject rate (%)</label>
               <input type="number" class="form-control" id="settings-reject-rate" min="0" max="100" value="0">
               <div class="form-text">Percentage of incoming emails to reject with a 5xx error.</div>
             </div>
             <div class="mb-3">
-              <label class="form-label">Reject message</label>
+              <label for="settings-reject-message" class="form-label">Reject message</label>
               <input type="text" class="form-control" id="settings-reject-message" value="550 Mailbox unavailable (mock rejection)">
             </div>
             <div class="mb-3">
-              <label class="form-label">Delay (ms)</label>
+              <label for="settings-delay-ms" class="form-label">Delay (ms)</label>
               <input type="number" class="form-control" id="settings-delay-ms" min="0" value="0">
               <div class="form-text">Delay in milliseconds before accepting each email.</div>
             </div>
             <div class="mb-3">
-              <label class="form-label">Bounce rate (%)</label>
+              <label for="settings-bounce-rate" class="form-label">Bounce rate (%)</label>
               <input type="number" class="form-control" id="settings-bounce-rate" min="0" max="100" value="0">
               <div class="form-text">Percentage of accepted emails to bounce with a DSN.</div>
             </div>
             <div class="mb-3">
-              <label class="form-label">Bounce message</label>
+              <label for="settings-bounce-message" class="form-label">Bounce message</label>
               <input type="text" class="form-control" id="settings-bounce-message" value="Your message could not be delivered (mock bounce)">
             </div>
           </div>
