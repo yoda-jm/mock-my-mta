@@ -3,6 +3,7 @@ package http
 import (
 	"encoding/json"
 	"fmt"
+	"mime"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -782,5 +783,49 @@ func TestGetPartByCID_EmailNotFound(t *testing.T) {
 
 	if rr.Code != http.StatusNotFound {
 		t.Errorf("expected status 404, got %d: %s", rr.Code, rr.Body.String())
+	}
+}
+
+func TestGetPartByCID_HTMLIsSandboxed(t *testing.T) {
+	store := newMockStorage()
+	store.rawEmails["id1"] = []byte("From: a@example.com\r\n" +
+		"Content-Type: multipart/related; boundary=\"B\"\r\n\r\n" +
+		"--B\r\nContent-Type: text/html\r\n\r\n<p>hi</p>\r\n" +
+		"--B\r\nContent-Type: text/html\r\nContent-ID: <evil>\r\n\r\n<script>alert(1)</script>\r\n--B--\r\n")
+	server := newTestServer(store)
+
+	req := httptest.NewRequest("GET", "/api/emails/id1/cid/evil", nil)
+	rr := httptest.NewRecorder()
+	server.server.Handler.ServeHTTP(rr, req)
+
+	if rr.Code != http.StatusOK {
+		t.Fatalf("expected 200, got %d: %s", rr.Code, rr.Body.String())
+	}
+	if got := rr.Header().Get("Content-Security-Policy"); got != "sandbox" {
+		t.Errorf("expected a sandbox policy, got %q", got)
+	}
+	if got := rr.Header().Get("X-Content-Type-Options"); got != "nosniff" {
+		t.Errorf("expected nosniff, got %q", got)
+	}
+}
+
+func TestSetEmailContentHeaders_PDFIsNotSandboxed(t *testing.T) {
+	rr := httptest.NewRecorder()
+	setEmailContentHeaders(rr, `application/pdf; name="a.pdf"`)
+	if got := rr.Header().Get("Content-Security-Policy"); got != "" {
+		t.Errorf("expected no policy for a PDF, got %q", got)
+	}
+}
+
+func TestAttachmentDisposition(t *testing.T) {
+	for _, filename := range []string{"report.pdf", "my report.pdf", `a"; x="b.html`, "résumé.pdf"} {
+		disposition, params, err := mime.ParseMediaType(attachmentDisposition(filename))
+		if err != nil {
+			t.Errorf("%q: %v", filename, err)
+			continue
+		}
+		if disposition != "attachment" || len(params) != 1 || params["filename"] != filename {
+			t.Errorf("%q: got %q with %v", filename, disposition, params)
+		}
 	}
 }

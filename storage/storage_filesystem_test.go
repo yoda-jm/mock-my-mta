@@ -166,3 +166,36 @@ func TestMailhogStorage(t *testing.T) {
 		}
 	}
 }
+
+func TestFilesystemStorage_RefusesIDsOutsideFolder(t *testing.T) {
+	root := t.TempDir()
+	folder := filepath.Join(root, "emails")
+	if err := os.Mkdir(folder, 0755); err != nil {
+		t.Fatal(err)
+	}
+	outside := filepath.Join(root, "outside.eml")
+	if err := os.WriteFile(outside, []byte("From: a@example.com\r\n\r\nprivate\r\n"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	storage, err := newFilesystemStorage(folder, "eml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, id := range []string{"", "../outside", `..\outside`, filepath.Join(root, "outside")} {
+		if err := storage.DeleteEmailByID(id); err == nil {
+			t.Errorf("DeleteEmailByID(%q) should fail", id)
+		}
+		if _, err := storage.GetRawEmail(id); err == nil {
+			t.Errorf("GetRawEmail(%q) should fail", id)
+		}
+		if _, err := storage.GetEmailByID(id); err == nil {
+			t.Errorf("GetEmailByID(%q) should fail", id)
+		}
+		if err := storage.setWithID(id, []byte("From: a@example.com\r\n\r\nx\r\n")); err == nil {
+			t.Errorf("setWithID(%q) should fail", id)
+		}
+	}
+	if _, err := os.Stat(outside); err != nil {
+		t.Errorf("the file outside the folder should still be there: %v", err)
+	}
+}

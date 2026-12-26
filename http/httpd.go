@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"mime"
 	"net/http"
 	"net/http/pprof"
 	"net/mail"
@@ -476,8 +477,8 @@ func (s *Server) getAttachmentContent(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// Write the response
-	w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="%s"`, attachment.Filename))
-	w.Header().Set("Content-Type", attachment.ContentType)
+	setEmailContentHeaders(w, attachment.ContentType)
+	w.Header().Set("Content-Disposition", attachmentDisposition(attachment.Filename))
 	w.Write(attachment.Data)
 }
 
@@ -522,9 +523,9 @@ func (s *Server) getPartByCID(w http.ResponseWriter, r *http.Request) {
 	if len(contentType) == 0 {
 		logf(requestID, r, log.WARNING, "part with CID %v in email %v has no Content-Type header", cid, emailID)
 		// Default to application/octet-stream if Content-Type is missing
-		w.Header().Set("Content-Type", "application/octet-stream")
+		setEmailContentHeaders(w, "application/octet-stream")
 	} else {
-		w.Header().Set("Content-Type", contentType[0])
+		setEmailContentHeaders(w, contentType[0])
 	}
 
 	body := part.GetDecodedBody()
@@ -534,6 +535,28 @@ func (s *Server) getPartByCID(w http.ResponseWriter, r *http.Request) {
 	// Consider adding "Content-Disposition: inline" if appropriate for typical CID uses (like images)
 	// w.Header().Set("Content-Disposition", "inline")
 	w.Write([]byte(body))
+}
+
+// setEmailContentHeaders sets the headers for a part of an email served as is.
+// The sender chooses both the content and its type, so an HTML or SVG part must
+// not be able to run scripts with access to the API: "sandbox" gives it an
+// opaque origin and disables scripts. PDF parts are left out because browsers
+// refuse to open their PDF viewer in a sandboxed page.
+func setEmailContentHeaders(w http.ResponseWriter, contentType string) {
+	w.Header().Set("Content-Type", contentType)
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	if mediaType, _, err := mime.ParseMediaType(contentType); err != nil || mediaType != "application/pdf" {
+		w.Header().Set("Content-Security-Policy", "sandbox")
+	}
+}
+
+// attachmentDisposition builds a Content-Disposition header, quoting or
+// encoding the filename so that it cannot add parameters of its own.
+func attachmentDisposition(filename string) string {
+	if disposition := mime.FormatMediaType("attachment", map[string]string{"filename": filename}); disposition != "" {
+		return disposition
+	}
+	return "attachment"
 }
 
 type PaginationResponse struct {
