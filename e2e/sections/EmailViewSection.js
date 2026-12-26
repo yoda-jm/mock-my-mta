@@ -19,6 +19,16 @@ class EmailViewSection {
     this.bodyVersions          = new BodyVersionsSection(page);
   }
 
+  // ── Reads ────────────────────────────────────────────────────────────────
+
+  /** Text of the rendered email body, which lives in a shadow DOM. */
+  async bodyText() {
+    return this.page.evaluate(() => {
+      const host = document.querySelector('.email-content');
+      return host?.shadowRoot?.textContent ?? '';
+    });
+  }
+
   // ── Actions ──────────────────────────────────────────────────────────────
 
   /** Navigate back to the email list. */

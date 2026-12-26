@@ -4,6 +4,7 @@ import (
 	"net/mail"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -216,95 +217,133 @@ func loadTestEmail(t *testing.T, filePath string) *Multipart {
 }
 
 func TestDecodeHeader(t *testing.T) {
-	tests := []struct {
-		name     string
-		encoded  string
-		expected string
-	}{
-		{
-			name:     "UTF-8 Q-encoding",
-			encoded:  "=?UTF-8?Q?This_is_a_test?= <test@example.com>",
-			expected: "This is a test <test@example.com>",
-		},
-		{
-			name:     "UTF-8 Q-encoding with special characters",
-			encoded:  "=?UTF-8?Q?=E2=98=9D_Point_here_?= <test@example.com>",
-			expected: "☝ Point here  <test@example.com>",
-		},
-		{
-			name:     "ISO-8859-1 B-encoding",
-			encoded:  "=?ISO-8859-1?B?SWYgeW91IGNhbiByZWFkIHRoaXMgeW8=?= =?ISO-8859-1?B?dSB1bmRlcnN0YW5kIHRoZSBleGFtcGxlLg==?=",
-			expected: "If you can read this you understand the example.",
-		},
-		{
-			name:     "KOI8-R Q-encoding",
-			encoded:  "=?KOI8-R?Q?=C3=CF=D7=C5=D4=2C_=D7=CF=D2=CF=C4=CE=C9=CA=21?= <test@example.com>",
-			expected: "=?KOI8-R?Q?=C3=CF=D7=C5=D4=2C_=D7=CF=D2=CF=C4=CE=C9=CA=21?= <test@example.com>",
-		},
-		{
-			name:     "Mixed Q-encoded and B-encoded",
-			encoded:  "=?UTF-8?Q?First_part?= =?UTF-8?B?U2Vjb25kIHBhcnQ=?=",
-			expected: "First partSecond part",
-		},
-		{
-			name:     "Encoded word at the beginning",
-			encoded:  "=?UTF-8?Q?Beginning?= rest of the string",
-			expected: "Beginning rest of the string",
-		},
-		{
-			name:     "Encoded word in the middle",
-			encoded:  "Start =?UTF-8?Q?Middle?= End",
-			expected: "Start Middle End",
-		},
-		{
-			name:     "Encoded word at the end",
-			encoded:  "Start of the string =?UTF-8?Q?End?=",
-			expected: "Start of the string End",
-		},
-		{
-			name:     "Multiple encoded words",
-			encoded:  "=?UTF-8?Q?First?= =?UTF-8?Q?Second?= =?UTF-8?Q?Third?=",
-			expected: "FirstSecondThird",
-		},
-		{
-			name:     "Not encoded",
-			encoded:  "This is a simple string",
-			expected: "This is a simple string",
-		},
-		{
-			name:     "Empty string",
-			encoded:  "",
-			expected: "",
-		},
-		{
-			name:     "Malformed header - invalid encoding",
-			encoded:  "=?INVALID_ENCODING?Q?Test?=",
-			expected: "=?INVALID_ENCODING?Q?Test?=",
-		},
-		{
-			name:     "Malformed header - invalid Q-encoding",
-			encoded:  "=?UTF-8?Q?Test%=?=",
-			expected: "=?UTF-8?Q?Test%=?=",
-		},
-		{
-			name:     "From header with display name ISO-8859-1 B-encoding",
-			encoded:  "=?ISO-8859-1?B?R2lvdmFubmkgR2FsbGk=?= <test@example.com>",
-			expected: "Giovanni Galli <test@example.com>",
-		},
-		{
-			name:     "Subject with UTF-8 chars Q-encoding",
-			encoded:  "=?UTF-8?Q?Test_subject_with_special_chars_?= =?UTF-8?Q?=C3=A9=C3=A0=C3=B2?= <test@example.com>",
-			expected: "Test subject with special chars éàò <test@example.com>",
-		},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			decoded := decodeHeader(tt.encoded)
-			if decoded != tt.expected {
-				t.Errorf("decodeHeader(%q) got %q, want %q", tt.encoded, decoded, tt.expected)
+	check := func(name, encoded, expected string) {
+		t.Run(name, func(t *testing.T) {
+			if decoded := decodeHeader(encoded); decoded != expected {
+				t.Errorf("decodeHeader(%q) got %q, want %q", encoded, decoded, expected)
 			}
 		})
+	}
+
+	check("UTF-8 Q-encoding",
+		"=?UTF-8?Q?This_is_a_test?= <test@example.com>",
+		"This is a test <test@example.com>")
+	check("UTF-8 Q-encoding with special characters",
+		"=?UTF-8?Q?=E2=98=9D_Point_here_?= <test@example.com>",
+		"☝ Point here  <test@example.com>")
+	check("ISO-8859-1 B-encoding",
+		"=?ISO-8859-1?B?SWYgeW91IGNhbiByZWFkIHRoaXMgeW8=?= =?ISO-8859-1?B?dSB1bmRlcnN0YW5kIHRoZSBleGFtcGxlLg==?=",
+		"If you can read this you understand the example.")
+	check("Mixed Q-encoded and B-encoded",
+		"=?UTF-8?Q?First_part?= =?UTF-8?B?U2Vjb25kIHBhcnQ=?=",
+		"First partSecond part")
+	check("Encoded word at the beginning",
+		"=?UTF-8?Q?Beginning?= rest of the string",
+		"Beginning rest of the string")
+	check("Encoded word in the middle",
+		"Start =?UTF-8?Q?Middle?= End",
+		"Start Middle End")
+	check("Encoded word at the end",
+		"Start of the string =?UTF-8?Q?End?=",
+		"Start of the string End")
+	check("Multiple encoded words",
+		"=?UTF-8?Q?First?= =?UTF-8?Q?Second?= =?UTF-8?Q?Third?=",
+		"FirstSecondThird")
+	check("From header with display name ISO-8859-1 B-encoding",
+		"=?ISO-8859-1?B?R2lvdmFubmkgR2FsbGk=?= <test@example.com>",
+		"Giovanni Galli <test@example.com>")
+	check("Subject with UTF-8 chars Q-encoding",
+		"=?UTF-8?Q?Test_subject_with_special_chars_?= =?UTF-8?Q?=C3=A9=C3=A0=C3=B2?= <test@example.com>",
+		"Test subject with special chars éàò <test@example.com>")
+
+	// Headers that are not encoded, malformed or in an unsupported charset are left as they are
+	unchanged := map[string]string{
+		"KOI8-R Q-encoding":                     "=?KOI8-R?Q?=C3=CF=D7=C5=D4=2C_=D7=CF=D2=CF=C4=CE=C9=CA=21?= <test@example.com>",
+		"Not encoded":                           "This is a simple string",
+		"Empty string":                          "",
+		"Malformed header - invalid encoding":   "=?INVALID_ENCODING?Q?Test?=",
+		"Malformed header - invalid Q-encoding": "=?UTF-8?Q?Test%=?=",
+	}
+	for name, header := range unchanged {
+		check(name, header, header)
+	}
+}
+
+// checkBody checks that a body version contains every given text.
+func checkBody(t *testing.T, mp *Multipart, version string, texts ...string) {
+	t.Helper()
+	body, err := mp.GetBody(version)
+	if err != nil {
+		t.Errorf("GetBody(%q) returned error: %v", version, err)
+	}
+	for _, text := range texts {
+		if !strings.Contains(body, text) {
+			t.Errorf("GetBody(%q) got %q, want to contain %q", version, body, text)
+		}
+	}
+}
+
+// checkNoBody checks that a body version is empty.
+func checkNoBody(t *testing.T, mp *Multipart, version string) {
+	t.Helper()
+	if body, err := mp.GetBody(version); err != nil || body != "" {
+		t.Errorf("GetBody(%q) got %q, %v, want an empty body", version, body, err)
+	}
+}
+
+// checkVersions checks the available body versions, in any order.
+func checkVersions(t *testing.T, mp *Multipart, expected ...string) {
+	t.Helper()
+	versions := slices.Sorted(slices.Values(mp.GetBodyVersions()))
+	slices.Sort(expected)
+	if !slices.Equal(versions, expected) {
+		t.Errorf("GetBodyVersions() got %v, want %v", versions, expected)
+	}
+}
+
+// checkPreview checks that the preview contains a text and none of the excluded ones.
+func checkPreview(t *testing.T, mp *Multipart, text string, excluded ...string) {
+	t.Helper()
+	preview := mp.GetPreview()
+	if !strings.Contains(preview, text) {
+		t.Errorf("GetPreview() got %q, want to contain %q", preview, text)
+	}
+	for _, unwanted := range excluded {
+		if strings.Contains(preview, unwanted) {
+			t.Errorf("GetPreview() got %q, want not to contain %q", preview, unwanted)
+		}
+	}
+}
+
+// checkAlternativeWithAttachment checks an email made of a plain text and an HTML
+// version of the same body, and of attachment.txt.
+func checkAlternativeWithAttachment(t *testing.T, filename string) {
+	t.Helper()
+	mp := loadTestEmail(t, filepath.Join("testdata", filename))
+
+	// Preview should be from the plain text part of the alternative
+	plainText := "This is the plain text part of the alternative."
+	if preview := mp.GetPreview(); preview != plainText {
+		t.Errorf("GetPreview() got %q, want %q", preview, plainText)
+	}
+	checkBody(t, mp, "plain-text", plainText)
+	checkBody(t, mp, "html", "<p>This is the <b>HTML</b> part of the alternative.</p>")
+	checkVersions(t, mp, "plain-text", "html")
+
+	if !mp.HasAttachments() {
+		t.Errorf("HasAttachments() returned false, want true")
+	}
+	attachments := mp.GetAttachments()
+	if len(attachments) != 1 {
+		t.Fatalf("GetAttachments() returned %d attachments, want 1. Attachments: %v", len(attachments), attachments)
+	}
+	for _, att := range attachments {
+		if att.GetFilename() != "attachment.txt" {
+			t.Errorf("GetFilename() got %q, want attachment.txt", att.GetFilename())
+		}
+		if !strings.Contains(string(att.GetBody()), "This is an attachment.") {
+			t.Errorf("Attachment content incorrect: got %s", string(att.GetBody()))
+		}
 	}
 }
 
@@ -314,187 +353,46 @@ func TestMultipartAlternative(t *testing.T) {
 	t.Run("AlternativePlainHTML", func(t *testing.T) {
 		mp := loadTestEmail(t, filepath.Join(basePath, "alternative_plain_html.eml"))
 
-		// Test GetPreview
 		expectedPreview := "This is the plain text part. It has some special chars like éàò."
-		preview := mp.GetPreview()
-		if preview != expectedPreview {
+		if preview := mp.GetPreview(); preview != expectedPreview {
 			t.Errorf("GetPreview() got %q, want %q", preview, expectedPreview)
 		}
-
-		// Test GetBody("plain-text")
-		plainBody, err := mp.GetBody("plain-text")
-		if err != nil {
-			t.Errorf("GetBody(\"plain-text\") returned error: %v", err)
-		}
-		expectedPlainBodyString := "This is the plain text part.\nIt has some special chars like éàò."
-		if !strings.Contains(plainBody, expectedPlainBodyString) {
-			t.Errorf("GetBody(\"plain-text\") got %q, want to contain %q", plainBody, expectedPlainBodyString)
-		}
-
-		// Test GetBody("html")
-		htmlBody, err := mp.GetBody("html")
-		if err != nil {
-			t.Errorf("GetBody(\"html\") returned error: %v", err)
-		}
-		if !strings.Contains(htmlBody, "<p>This is the <b>HTML</b> part.</p>") {
-			t.Errorf("GetBody(\"html\") got %q, want to contain %q", htmlBody, "<p>This is the <b>HTML</b> part.</p>")
-		}
-
-		// Test GetBodyVersions
-		versions := mp.GetBodyVersions()
-		expectedVersions := map[string]bool{"plain-text": true, "html": true}
-		if len(versions) != len(expectedVersions) {
-			t.Errorf("GetBodyVersions() got %v, want %v", versions, expectedVersions)
-		}
-		for _, v := range versions {
-			if !expectedVersions[v] {
-				t.Errorf("GetBodyVersions() got unexpected version %q in %v", v, versions)
-			}
-		}
+		checkBody(t, mp, "plain-text", "This is the plain text part.\nIt has some special chars like éàò.")
+		checkBody(t, mp, "html", "<p>This is the <b>HTML</b> part.</p>")
+		checkVersions(t, mp, "plain-text", "html")
 	})
 
 	t.Run("AlternativeOnlyHTML", func(t *testing.T) {
 		mp := loadTestEmail(t, filepath.Join(basePath, "alternative_only_html.eml"))
-		preview := mp.GetPreview()
 		// Preview should NOT contain HTML tags — they must be stripped
-		if strings.Contains(preview, "<") || strings.Contains(preview, ">") {
-			t.Errorf("GetPreview() should not contain HTML tags, got %q", preview)
-		}
-		if !strings.Contains(preview, "This is the") {
-			t.Errorf("GetPreview() should contain readable text, got %q", preview)
-		}
-
-		plainBody, err := mp.GetBody("plain-text")
-		if err != nil {
-			t.Errorf("GetBody(\"plain-text\") returned error: %v", err)
-		}
-		if plainBody != "" {
-			t.Errorf("GetBody(\"plain-text\") got %q, want \"\"", plainBody)
-		}
-
-		htmlBody, err := mp.GetBody("html")
-		if err != nil {
-			t.Errorf("GetBody(\"html\") returned error: %v", err)
-		}
-		if !strings.Contains(htmlBody, "This is the <b>HTML</b> part only.") {
-			t.Errorf("GetBody(\"html\") got %q, want to contain %q", htmlBody, "This is the <b>HTML</b> part only.")
-		}
-		versions := mp.GetBodyVersions()
-		if !(len(versions) == 1 && versions[0] == "html") {
-			t.Errorf("GetBodyVersions() got %v, want [\"html\"]", versions)
-		}
+		checkPreview(t, mp, "This is the", "<", ">")
+		checkNoBody(t, mp, "plain-text")
+		checkBody(t, mp, "html", "This is the <b>HTML</b> part only.")
+		checkVersions(t, mp, "html")
 	})
 
 	t.Run("AlternativeOnlyPlain", func(t *testing.T) {
 		mp := loadTestEmail(t, filepath.Join(basePath, "alternative_only_plain.eml"))
-		expectedPlainPreview := "This is the plain text part only."
-		preview := mp.GetPreview()
-		if preview != expectedPlainPreview {
-			t.Errorf("GetPreview() got %q, want %q", preview, expectedPlainPreview)
+		plainText := "This is the plain text part only."
+		if preview := mp.GetPreview(); preview != plainText {
+			t.Errorf("GetPreview() got %q, want %q", preview, plainText)
 		}
-
-		plainBody, err := mp.GetBody("plain-text")
-		if err != nil {
-			t.Errorf("GetBody(\"plain-text\") returned error: %v", err)
-		}
-		if !strings.Contains(plainBody, "This is the plain text part only.") {
-			t.Errorf("GetBody(\"plain-text\") got %q, want to contain %q", plainBody, "This is the plain text part only.")
-		}
-		htmlBody, err := mp.GetBody("html")
-		if err != nil {
-			t.Errorf("GetBody(\"html\") returned error: %v", err)
-		}
-		if htmlBody != "" {
-			t.Errorf("GetBody(\"html\") got %q, want \"\"", htmlBody)
-		}
-		versions := mp.GetBodyVersions()
-		if !(len(versions) == 1 && versions[0] == "plain-text") {
-			t.Errorf("GetBodyVersions() got %v, want [\"plain-text\"]", versions)
-		}
+		checkBody(t, mp, "plain-text", plainText)
+		checkNoBody(t, mp, "html")
+		checkVersions(t, mp, "plain-text")
 	})
 
 	t.Run("MixedAlternative", func(t *testing.T) {
-		mp := loadTestEmail(t, filepath.Join(basePath, "mixed_alternative.eml"))
-
-		// Preview should be from the plain text part of the alternative
-		expectedPreview := "This is the plain text part of the alternative."
-		preview := mp.GetPreview()
-		if preview != expectedPreview {
-			t.Errorf("GetPreview() got %q, want %q", preview, expectedPreview)
-		}
-
-		// GetBody plain text from alternative
-		plainBody, err := mp.GetBody("plain-text")
-		if err != nil {
-			t.Errorf("GetBody(\"plain-text\") returned error: %v", err)
-		}
-		expectedPlainBodyMixed := "This is the plain text part of the alternative."
-		if !strings.Contains(plainBody, expectedPlainBodyMixed) {
-			t.Errorf("GetBody(\"plain-text\") got %q, want to contain %q", plainBody, expectedPlainBodyMixed)
-		}
-
-		// GetBody HTML from alternative
-		htmlBody, err := mp.GetBody("html")
-		if err != nil {
-			t.Errorf("GetBody(\"html\") returned error: %v", err)
-		}
-		if !strings.Contains(htmlBody, "<p>This is the <b>HTML</b> part of the alternative.</p>") {
-			t.Errorf("GetBody(\"html\") got %q, want to contain %q", htmlBody, "<p>This is the <b>HTML</b> part of the alternative.</p>")
-		}
-
-		// Check for attachments
-		if !mp.HasAttachments() {
-			t.Errorf("HasAttachments() returned false, want true")
-		}
-		attachments := mp.GetAttachments()
-		if len(attachments) != 1 {
-			t.Errorf("GetAttachments() returned %d attachments, want 1", len(attachments))
-		}
-		// Note: Attachment iteration order is not guaranteed by map.
-		// For a more robust test, iterate and check filenames or content.
-		var foundAttachment bool
-		for _, att := range attachments {
-			if att.GetFilename() == "attachment.txt" {
-				foundAttachment = true
-				if !strings.Contains(string(att.GetBody()), "This is an attachment.") {
-					t.Errorf("Attachment content incorrect: got %s", string(att.GetBody()))
-				}
-			}
-		}
-		if !foundAttachment {
-			t.Errorf("Attachment with filename 'attachment.txt' not found")
-		}
-
-		// GetBodyVersions should include both from alternative
-		versions := mp.GetBodyVersions()
-		expectedVersions := map[string]bool{"plain-text": true, "html": true}
-		if len(versions) != len(expectedVersions) {
-			t.Errorf("GetBodyVersions() got %v, want versions for %v", versions, expectedVersions)
-		}
-		for _, v := range versions {
-			if !expectedVersions[v] {
-				t.Errorf("GetBodyVersions() got unexpected version %q in %v", v, versions)
-			}
-		}
+		checkAlternativeWithAttachment(t, "mixed_alternative.eml")
 	})
 
 	// --- Bug fix tests (expected to FAIL until fixed) ---
 
 	t.Run("HTMLOnlyNoMultipart_PreviewStripsHTML", func(t *testing.T) {
 		mp := loadTestEmail(t, filepath.Join(basePath, "html_only_no_multipart.eml"))
-
-		preview := mp.GetPreview()
-		// Preview must NOT contain HTML tags
-		if strings.Contains(preview, "<") || strings.Contains(preview, ">") {
-			t.Errorf("GetPreview() should strip HTML tags, got %q", preview)
-		}
-		// Preview should contain the readable text
-		if !strings.Contains(preview, "Welcome") {
-			t.Errorf("GetPreview() should contain 'Welcome', got %q", preview)
-		}
-		if !strings.Contains(preview, "pure HTML email") {
-			t.Errorf("GetPreview() should contain 'pure HTML email', got %q", preview)
-		}
+		// Preview must NOT contain HTML tags, only the readable text
+		checkPreview(t, mp, "Welcome", "<", ">")
+		checkPreview(t, mp, "pure HTML email")
 	})
 
 	t.Run("HTMLWithScriptAndStyle_PreviewStripsContent", func(t *testing.T) {
@@ -505,21 +403,8 @@ func TestMultipartAlternative(t *testing.T) {
 		if err != nil {
 			t.Fatalf("ParseEmailFromBytes() error: %v", err)
 		}
-		preview := mp.GetPreview()
-		// Preview must NOT contain CSS or JS content
-		if strings.Contains(preview, "padding") {
-			t.Errorf("GetPreview() should not contain CSS content, got %q", preview)
-		}
-		if strings.Contains(preview, "alert") {
-			t.Errorf("GetPreview() should not contain script content, got %q", preview)
-		}
-		if strings.Contains(preview, "outlook") {
-			t.Errorf("GetPreview() should not contain CSS selectors, got %q", preview)
-		}
-		// Preview should contain the actual text
-		if !strings.Contains(preview, "Hello World") {
-			t.Errorf("GetPreview() should contain 'Hello World', got %q", preview)
-		}
+		// Preview must contain the actual text, and no CSS or JS content
+		checkPreview(t, mp, "Hello World", "padding", "alert", "outlook")
 	})
 
 	t.Run("HTMLWithConditionalComments_PreviewStripsContent", func(t *testing.T) {
@@ -534,51 +419,18 @@ func TestMultipartAlternative(t *testing.T) {
 		if err != nil {
 			t.Fatalf("ParseEmailFromBytes() error: %v", err)
 		}
-		preview := mp.GetPreview()
-		if strings.Contains(preview, "OfficeDocument") {
-			t.Errorf("GetPreview() should not contain MSO conditional content, got %q", preview)
-		}
-		if strings.Contains(preview, "PixelsPerInch") {
-			t.Errorf("GetPreview() should not contain MSO XML content, got %q", preview)
-		}
-		if strings.Contains(preview, "mj-outlook") {
-			t.Errorf("GetPreview() should not contain conditional CSS, got %q", preview)
-		}
-		if !strings.Contains(preview, "Actual content") {
-			t.Errorf("GetPreview() should contain 'Actual content', got %q", preview)
-		}
+		checkPreview(t, mp, "Actual content", "OfficeDocument", "PixelsPerInch", "mj-outlook")
 	})
 
 	t.Run("NoContentType_GetBodyPlainText", func(t *testing.T) {
 		mp := loadTestEmail(t, filepath.Join(basePath, "no_content_type.eml"))
 
 		// Email with no Content-Type should default to text/plain
-		body, err := mp.GetBody("plain-text")
-		if err != nil {
-			t.Errorf("GetBody(\"plain-text\") returned error: %v", err)
-		}
-		if body == "" {
-			t.Errorf("GetBody(\"plain-text\") returned empty string, want body content")
-		}
-		if !strings.Contains(body, "no Content-Type header") {
-			t.Errorf("GetBody(\"plain-text\") got %q, want to contain 'no Content-Type header'", body)
-		}
-
-		// Preview should also work
-		preview := mp.GetPreview()
-		if preview == "" {
+		checkBody(t, mp, "plain-text", "no Content-Type header")
+		if mp.GetPreview() == "" {
 			t.Errorf("GetPreview() returned empty for email without Content-Type")
 		}
-
-		// Body versions should include plain-text
-		versions := mp.GetBodyVersions()
-		found := false
-		for _, v := range versions {
-			if v == "plain-text" {
-				found = true
-			}
-		}
-		if !found {
+		if versions := mp.GetBodyVersions(); !slices.Contains(versions, "plain-text") {
 			t.Errorf("GetBodyVersions() = %v, want to include 'plain-text'", versions)
 		}
 	})
@@ -586,22 +438,9 @@ func TestMultipartAlternative(t *testing.T) {
 	t.Run("ISO8859Body_CharsetDecoded", func(t *testing.T) {
 		mp := loadTestEmail(t, filepath.Join(basePath, "iso8859_body.eml"))
 
-		body, err := mp.GetBody("plain-text")
-		if err != nil {
-			t.Errorf("GetBody(\"plain-text\") returned error: %v", err)
-		}
-
 		// After proper charset decoding, ISO-8859-1 bytes should be UTF-8
 		// E9=é, E8=è, FB=û, E7=ç, EA=ê
-		if !strings.Contains(body, "Café") {
-			t.Errorf("GetBody(\"plain-text\") should contain 'Café' (decoded from ISO-8859-1), got %q", body)
-		}
-		if !strings.Contains(body, "crème") {
-			t.Errorf("GetBody(\"plain-text\") should contain 'crème' (decoded from ISO-8859-1), got %q", body)
-		}
-		if !strings.Contains(body, "brûlée") {
-			t.Errorf("GetBody(\"plain-text\") should contain 'brûlée' (decoded from ISO-8859-1), got %q", body)
-		}
+		checkBody(t, mp, "plain-text", "Café", "crème", "brûlée")
 	})
 
 	t.Run("RFC2231Filename_Decoded", func(t *testing.T) {
@@ -628,46 +467,13 @@ func TestMultipartAlternative(t *testing.T) {
 	t.Run("WatchHTML_BodyReturnsContent", func(t *testing.T) {
 		mp := loadTestEmail(t, filepath.Join(basePath, "alternative_with_watch_html.eml"))
 
-		// watch-html should be in body versions
-		versions := mp.GetBodyVersions()
-		found := false
-		for _, v := range versions {
-			if v == "watch-html" {
-				found = true
-			}
-		}
-		if !found {
+		if versions := mp.GetBodyVersions(); !slices.Contains(versions, "watch-html") {
 			t.Errorf("GetBodyVersions() = %v, want to include 'watch-html'", versions)
 		}
-
-		// GetBody("watch-html") should return the watch-html content
-		watchBody, err := mp.GetBody("watch-html")
-		if err != nil {
-			t.Errorf("GetBody(\"watch-html\") returned error: %v", err)
-		}
-		if watchBody == "" {
-			t.Error("GetBody(\"watch-html\") returned empty string")
-		}
-		if !strings.Contains(watchBody, "Watch HTML part") {
-			t.Errorf("GetBody(\"watch-html\") = %q, want to contain 'Watch HTML part'", watchBody)
-		}
-
+		checkBody(t, mp, "watch-html", "Watch HTML part")
 		// Other body versions should also work
-		htmlBody, err := mp.GetBody("html")
-		if err != nil {
-			t.Errorf("GetBody(\"html\") returned error: %v", err)
-		}
-		if !strings.Contains(htmlBody, "standard HTML part") {
-			t.Errorf("GetBody(\"html\") = %q, want to contain 'standard HTML part'", htmlBody)
-		}
-
-		plainBody, err := mp.GetBody("plain-text")
-		if err != nil {
-			t.Errorf("GetBody(\"plain-text\") returned error: %v", err)
-		}
-		if !strings.Contains(plainBody, "plain text part") {
-			t.Errorf("GetBody(\"plain-text\") = %q, want to contain 'plain text part'", plainBody)
-		}
+		checkBody(t, mp, "html", "standard HTML part")
+		checkBody(t, mp, "plain-text", "plain text part")
 	})
 
 	// --- New feature tests ---
@@ -756,65 +562,6 @@ func TestMultipartAlternative(t *testing.T) {
 	})
 
 	t.Run("AlternativeNestedMixed", func(t *testing.T) {
-		mp := loadTestEmail(t, filepath.Join(basePath, "alternative_nested_mixed.eml"))
-		// Preview should be from the plain text part of the alternative
-		expectedPreview := "This is the plain text part of the alternative."
-		preview := mp.GetPreview()
-		if preview != expectedPreview {
-			t.Errorf("GetPreview() got %q, want %q", preview, expectedPreview)
-		}
-
-		// GetBody plain text from alternative
-		plainBody, err := mp.GetBody("plain-text")
-		if err != nil {
-			t.Errorf("GetBody(\"plain-text\") returned error: %v", err)
-		}
-		expectedPlainBodyNested := "This is the plain text part of the alternative."
-		if !strings.Contains(plainBody, expectedPlainBodyNested) {
-			t.Errorf("GetBody(\"plain-text\") got %q, want to contain %q", plainBody, expectedPlainBodyNested)
-		}
-
-		// GetBody HTML from alternative
-		htmlBody, err := mp.GetBody("html")
-		if err != nil {
-			t.Errorf("GetBody(\"html\") returned error: %v", err)
-		}
-		if !strings.Contains(htmlBody, "<p>This is the <b>HTML</b> part of the alternative.</p>") {
-			t.Errorf("GetBody(\"html\") got %q, want to contain %q", htmlBody, "<p>This is the <b>HTML</b> part of the alternative.</p>")
-		}
-
-		// Check for attachments
-		if !mp.HasAttachments() {
-			t.Errorf("HasAttachments() returned false, want true")
-		}
-		attachments := mp.GetAttachments()
-		if len(attachments) != 1 {
-			// This might fail if GetAttachments is not correctly skipping non-attachment parts within the alternative
-			t.Fatalf("GetAttachments() returned %d attachments, want 1. Attachments: %v", len(attachments), attachments)
-		}
-		var foundAttachment bool
-		for _, att := range attachments {
-			if att.GetFilename() == "attachment.txt" {
-				foundAttachment = true
-				if !strings.Contains(string(att.GetBody()), "This is an attachment.") {
-					t.Errorf("Attachment content incorrect: got %s", string(att.GetBody()))
-				}
-			}
-		}
-		if !foundAttachment {
-			t.Errorf("Attachment with filename 'attachment.txt' not found")
-		}
-
-		// GetBodyVersions should include both from alternative
-		versions := mp.GetBodyVersions()
-		expectedVersions := map[string]bool{"plain-text": true, "html": true}
-		if len(versions) != len(expectedVersions) {
-			t.Errorf("GetBodyVersions() got %v, want versions for %v", versions, expectedVersions)
-		}
-		for _, v := range versions {
-			if !expectedVersions[v] {
-				t.Errorf("GetBodyVersions() got unexpected version %q in %v", v, versions)
-			}
-		}
+		checkAlternativeWithAttachment(t, "alternative_nested_mixed.eml")
 	})
 }

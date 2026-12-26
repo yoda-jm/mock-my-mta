@@ -15,7 +15,12 @@ COPY --from=builder /app/server ./server
 COPY cmd/server/config/ ./cmd/server/config/
 COPY e2e/testdata/ ./e2e/testdata/
 
-RUN mkdir -p new-data
+# Run without root. The "app" user owns the emails folder, and a new volume
+# mounted there takes the same owner. It also owns the working directory, where
+# a configuration can put a SQLite database.
+RUN addgroup -S -g 10001 app && adduser -S -D -H -u 10001 -G app app \
+  && mkdir -p new-data && chown app:app . new-data
+USER app
 
 EXPOSE 8025 1025
 

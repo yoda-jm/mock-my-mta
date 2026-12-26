@@ -30,60 +30,52 @@ func TestMatch(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	tests := []struct {
-		name          string
-		input         interface{}
-		expectedValue bool
-	}{
-		// Mailbox matchers
-		{"match-mailbox-to", mustParseQuery(t, "mailbox:to1@example.com"), true},
-		{"match-mailbox-to-case", mustParseQuery(t, "mailbox:TO1@EXAMPLE.COM"), true},
-		{"match-mailbox-cc", mustParseQuery(t, "mailbox:cc1@example.com"), true},
-		{"not-match-mailbox", mustParseQuery(t, "mailbox:sender@example.com"), false},
-		{"not-match-mailbox", mustParseQuery(t, "mailbox:unknown@example.com"), false},
-		// Attachment matchers
-		{"match-attachment", mustParseQuery(t, "has:attachment"), false},
-		// Plain text matchers (searches body, subject, from, recipients — case insensitive)
-		{"match-plain-text-body", mustParseQuery(t, "\"simple email\""), true},
-		{"match-plain-text-body-case", mustParseQuery(t, "\"SIMPLE EMAIL\""), true},
-		{"match-plain-text-body-single-word", mustParseQuery(t, "Hello"), true},
-		{"match-plain-text-subject", mustParseQuery(t, "\"subject of\""), true},
-		{"match-plain-text-from", mustParseQuery(t, "sender@example"), true},
-		{"match-plain-text-recipient", mustParseQuery(t, "to1@example"), true},
-		{"not-match-plain-text", mustParseQuery(t, "zzz_nonexistent_text"), false},
-		// Before matchers
-		{"match-before", mustParseQuery(t, "before:1979-11-04"), true},
-		{"not-match-before", mustParseQuery(t, "before:1979-11-02"), false},
-		// After matchers
-		{"match-after", mustParseQuery(t, "after:1979-11-02"), true},
-		{"not-match-after", mustParseQuery(t, "after:1979-11-04"), false},
-		// From matchers
-		{"match-from", mustParseQuery(t, "from:sender@example.com"), true},
-		{"not-match-from", mustParseQuery(t, "from:unknown@example.com"), false},
-		// Newer matchers
-		{"match-newer", mustParseQuery(t, "newer_than:438000h"), true},
-		{"not-match-newer", mustParseQuery(t, "newer_than:1h"), false},
-		// Older matchers
-		{"match-older", mustParseQuery(t, "older_than:1h"), true},
-		{"not-match-older", mustParseQuery(t, "older_than:438000h"), false},
-		// Subject matchers
-		{"match-subject", mustParseQuery(t, "subject:subject"), true},
-		{"match-subject-case", mustParseQuery(t, "subject:SUBJECT"), true},
-		{"match-subject-quote", mustParseQuery(t, "subject:\"of the email\""), true},
-		{"match-subject-quote-case", mustParseQuery(t, "subject:\"OF THE EMAIL\""), true},
-		{"not-match-subject", mustParseQuery(t, "subject:unknown"), false},
-		{"not-match-subject-quote", mustParseQuery(t, "subject:\"oof the email\""), false},
+	// Plain text queries search the body, subject, from and recipients, ignoring case.
+	matching := []string{
+		"mailbox:to1@example.com",
+		"mailbox:TO1@EXAMPLE.COM",
+		"mailbox:cc1@example.com",
+		"\"simple email\"",
+		"\"SIMPLE EMAIL\"",
+		"Hello",
+		"\"subject of\"",
+		"sender@example",
+		"to1@example",
+		"before:1979-11-04",
+		"after:1979-11-02",
+		"from:sender@example.com",
+		"newer_than:438000h",
+		"older_than:1h",
+		"subject:subject",
+		"subject:SUBJECT",
+		"subject:\"of the email\"",
+		"subject:\"OF THE EMAIL\"",
+	}
+	notMatching := []string{
+		"mailbox:sender@example.com",
+		"mailbox:unknown@example.com",
+		"has:attachment",
+		"zzz_nonexistent_text",
+		"before:1979-11-02",
+		"after:1979-11-04",
+		"from:unknown@example.com",
+		"newer_than:1h",
+		"older_than:438000h",
+		"subject:unknown",
+		"subject:\"oof the email\"",
 	}
 
-	for _, test := range tests {
-		t.Run(test.name, func(t *testing.T) {
-			t.Logf("Running test %s", test.name)
-			actual := multipart.match(test.input)
-			if actual != test.expectedValue {
-				t.Errorf("expected %v, got %v", test.expectedValue, actual)
-			}
-		})
+	check := func(queries []string, expected bool) {
+		for _, query := range queries {
+			t.Run(query, func(t *testing.T) {
+				if actual := multipart.match(mustParseQuery(t, query)); actual != expected {
+					t.Errorf("expected %v, got %v", expected, actual)
+				}
+			})
+		}
 	}
+	check(matching, true)
+	check(notMatching, false)
 }
 
 func TestMatchAll(t *testing.T) {

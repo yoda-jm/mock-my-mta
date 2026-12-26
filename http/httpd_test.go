@@ -457,188 +457,88 @@ func TestSanitizeHTML(t *testing.T) {
 	}
 }
 
-func TestBulkDelete_Success(t *testing.T) {
+// newBulkTestServer creates a server holding the given emails.
+func newBulkTestServer(ids ...string) (*Server, *mockStorage) {
 	store := newMockStorage()
-	store.emails["email-1"] = storage.EmailHeader{ID: "email-1", Subject: "E1"}
-	store.emails["email-2"] = storage.EmailHeader{ID: "email-2", Subject: "E2"}
-	store.emails["email-3"] = storage.EmailHeader{ID: "email-3", Subject: "E3"}
-	srv := newTestServer(store)
+	for _, id := range ids {
+		store.emails[id] = storage.EmailHeader{ID: id, Subject: "Subject of " + id}
+	}
+	return newTestServer(store), store
+}
 
-	body := `{"ids":["email-1","email-3"]}`
-	req := httptest.NewRequest("POST", "/api/emails/bulk-delete", strings.NewReader(body))
+// postBulk calls a bulk endpoint and checks how many emails succeeded and failed.
+func postBulk(t *testing.T, srv *Server, action, body string, succeeded, failed int) {
+	t.Helper()
+	req := httptest.NewRequest("POST", "/api/emails/"+action, strings.NewReader(body))
 	req.Header.Set("Content-Type", "application/json")
 	rr := httptest.NewRecorder()
 	srv.server.Handler.ServeHTTP(rr, req)
 
 	if rr.Code != http.StatusOK {
-		t.Errorf("expected status 200, got %d: %s", rr.Code, rr.Body.String())
+		t.Errorf("%s: expected status 200, got %d: %s", action, rr.Code, rr.Body.String())
 	}
-
 	var result BulkResult
 	if err := json.Unmarshal(rr.Body.Bytes(), &result); err != nil {
-		t.Fatalf("could not unmarshal response: %v", err)
+		t.Fatalf("%s: could not unmarshal response: %v", action, err)
 	}
-	if len(result.Succeeded) != 2 {
-		t.Errorf("expected 2 succeeded, got %d", len(result.Succeeded))
+	if len(result.Succeeded) != succeeded || len(result.Failed) != failed {
+		t.Errorf("%s: expected %d succeeded and %d failed, got %+v", action, succeeded, failed, result)
 	}
+}
+
+// checkReadStatus checks the read status of every email via the list endpoint.
+func checkReadStatus(t *testing.T, srv *Server, count int, isRead bool) {
+	t.Helper()
+	rr := httptest.NewRecorder()
+	srv.server.Handler.ServeHTTP(rr, httptest.NewRequest("GET", "/api/emails/", nil))
+
+	var resp SearchEmailsResponse
+	if err := json.Unmarshal(rr.Body.Bytes(), &resp); err != nil {
+		t.Fatalf("could not unmarshal: %v", err)
+	}
+	if len(resp.Emails) != count {
+		t.Errorf("expected %d emails, got %d", count, len(resp.Emails))
+	}
+	for _, email := range resp.Emails {
+		if email.IsRead != isRead {
+			t.Errorf("email %s: expected is_read=%v", email.ID, isRead)
+		}
+	}
+}
+
+func TestBulkDelete_Success(t *testing.T) {
+	srv, store := newBulkTestServer("email-1", "email-2", "email-3")
+	postBulk(t, srv, "bulk-delete", `{"ids":["email-1","email-3"]}`, 2, 0)
 	// email-2 should still exist
-	if _, ok := store.emails["email-2"]; !ok {
-		t.Error("email-2 should not have been deleted")
+	if _, ok := store.emails["email-2"]; !ok || len(store.emails) != 1 {
+		t.Errorf("only email-2 should be left, got %v", store.emails)
 	}
 }
 
 func TestBulkDelete_PartialFailure(t *testing.T) {
-	store := newMockStorage()
-	store.emails["email-1"] = storage.EmailHeader{ID: "email-1", Subject: "E1"}
 	// email-2 doesn't exist — should fail
-	srv := newTestServer(store)
-
-	body := `{"ids":["email-1","email-2"]}`
-	req := httptest.NewRequest("POST", "/api/emails/bulk-delete", strings.NewReader(body))
-	req.Header.Set("Content-Type", "application/json")
-	rr := httptest.NewRecorder()
-	srv.server.Handler.ServeHTTP(rr, req)
-
-	if rr.Code != http.StatusOK {
-		t.Errorf("expected status 200, got %d", rr.Code)
-	}
-
-	var result BulkResult
-	if err := json.Unmarshal(rr.Body.Bytes(), &result); err != nil {
-		t.Fatalf("could not unmarshal response: %v", err)
-	}
-	if len(result.Succeeded) != 1 {
-		t.Errorf("expected 1 succeeded, got %d", len(result.Succeeded))
-	}
-	if len(result.Failed) != 1 {
-		t.Errorf("expected 1 failed, got %d", len(result.Failed))
-	}
+	srv, _ := newBulkTestServer("email-1")
+	postBulk(t, srv, "bulk-delete", `{"ids":["email-1","email-2"]}`, 1, 1)
 }
 
-func TestBulkDelete_MalformedJSON(t *testing.T) {
-	store := newMockStorage()
-	srv := newTestServer(store)
-
-	req := httptest.NewRequest("POST", "/api/emails/bulk-delete", strings.NewReader("{bad"))
-	rr := httptest.NewRecorder()
-	srv.server.Handler.ServeHTTP(rr, req)
-
-	if rr.Code != http.StatusBadRequest {
-		t.Errorf("expected status 400, got %d", rr.Code)
-	}
+func TestBulkMarkReadThenUnread_Success(t *testing.T) {
+	srv, _ := newBulkTestServer("email-1", "email-2")
+	body := `{"ids":["email-1","email-2"]}`
+	checkReadStatus(t, srv, 2, false)
+	postBulk(t, srv, "bulk-mark-read", body, 2, 0)
+	checkReadStatus(t, srv, 2, true)
+	postBulk(t, srv, "bulk-mark-unread", body, 2, 0)
+	checkReadStatus(t, srv, 2, false)
 }
 
-func TestBulkMarkRead_Success(t *testing.T) {
-	store := newMockStorage()
-	store.emails["email-1"] = storage.EmailHeader{ID: "email-1", Subject: "E1"}
-	store.emails["email-2"] = storage.EmailHeader{ID: "email-2", Subject: "E2"}
-	srv := newTestServer(store)
-
-	body := `{"ids":["email-1","email-2"]}`
-	req := httptest.NewRequest("POST", "/api/emails/bulk-mark-read", strings.NewReader(body))
-	req.Header.Set("Content-Type", "application/json")
-	rr := httptest.NewRecorder()
-	srv.server.Handler.ServeHTTP(rr, req)
-
-	if rr.Code != http.StatusOK {
-		t.Errorf("expected status 200, got %d: %s", rr.Code, rr.Body.String())
-	}
-
-	var result BulkResult
-	if err := json.Unmarshal(rr.Body.Bytes(), &result); err != nil {
-		t.Fatalf("could not unmarshal response: %v", err)
-	}
-	if len(result.Succeeded) != 2 {
-		t.Errorf("expected 2 succeeded, got %d", len(result.Succeeded))
-	}
-
-	// Verify emails are now marked as read via the list endpoint
-	listReq := httptest.NewRequest("GET", "/api/emails/", nil)
-	listRR := httptest.NewRecorder()
-	srv.server.Handler.ServeHTTP(listRR, listReq)
-
-	var resp SearchEmailsResponse
-	if err := json.Unmarshal(listRR.Body.Bytes(), &resp); err != nil {
-		t.Fatalf("could not unmarshal: %v", err)
-	}
-	for _, email := range resp.Emails {
-		if !email.IsRead {
-			t.Errorf("expected email %s to be marked as read", email.ID)
+func TestBulk_MalformedJSON(t *testing.T) {
+	srv, _ := newBulkTestServer()
+	for _, action := range []string{"bulk-delete", "bulk-mark-read", "bulk-mark-unread"} {
+		rr := httptest.NewRecorder()
+		srv.server.Handler.ServeHTTP(rr, httptest.NewRequest("POST", "/api/emails/"+action, strings.NewReader("{bad")))
+		if rr.Code != http.StatusBadRequest {
+			t.Errorf("%s: expected status 400, got %d", action, rr.Code)
 		}
-	}
-}
-
-func TestBulkMarkUnread_Success(t *testing.T) {
-	store := newMockStorage()
-	store.emails["email-1"] = storage.EmailHeader{ID: "email-1", Subject: "E1"}
-	store.emails["email-2"] = storage.EmailHeader{ID: "email-2", Subject: "E2"}
-	srv := newTestServer(store)
-
-	// First mark them as read
-	markBody := `{"ids":["email-1","email-2"]}`
-	markReq := httptest.NewRequest("POST", "/api/emails/bulk-mark-read", strings.NewReader(markBody))
-	markReq.Header.Set("Content-Type", "application/json")
-	markRR := httptest.NewRecorder()
-	srv.server.Handler.ServeHTTP(markRR, markReq)
-
-	// Now mark them as unread
-	body := `{"ids":["email-1","email-2"]}`
-	req := httptest.NewRequest("POST", "/api/emails/bulk-mark-unread", strings.NewReader(body))
-	req.Header.Set("Content-Type", "application/json")
-	rr := httptest.NewRecorder()
-	srv.server.Handler.ServeHTTP(rr, req)
-
-	if rr.Code != http.StatusOK {
-		t.Errorf("expected status 200, got %d: %s", rr.Code, rr.Body.String())
-	}
-
-	var result BulkResult
-	if err := json.Unmarshal(rr.Body.Bytes(), &result); err != nil {
-		t.Fatalf("could not unmarshal response: %v", err)
-	}
-	if len(result.Succeeded) != 2 {
-		t.Errorf("expected 2 succeeded, got %d", len(result.Succeeded))
-	}
-
-	// Verify emails are now unread via the list endpoint
-	listReq := httptest.NewRequest("GET", "/api/emails/", nil)
-	listRR := httptest.NewRecorder()
-	srv.server.Handler.ServeHTTP(listRR, listReq)
-
-	var resp SearchEmailsResponse
-	if err := json.Unmarshal(listRR.Body.Bytes(), &resp); err != nil {
-		t.Fatalf("could not unmarshal: %v", err)
-	}
-	for _, email := range resp.Emails {
-		if email.IsRead {
-			t.Errorf("expected email %s to be marked as unread", email.ID)
-		}
-	}
-}
-
-func TestBulkMarkRead_MalformedJSON(t *testing.T) {
-	store := newMockStorage()
-	srv := newTestServer(store)
-
-	req := httptest.NewRequest("POST", "/api/emails/bulk-mark-read", strings.NewReader("{bad"))
-	rr := httptest.NewRecorder()
-	srv.server.Handler.ServeHTTP(rr, req)
-
-	if rr.Code != http.StatusBadRequest {
-		t.Errorf("expected status 400, got %d", rr.Code)
-	}
-}
-
-func TestBulkMarkUnread_MalformedJSON(t *testing.T) {
-	store := newMockStorage()
-	srv := newTestServer(store)
-
-	req := httptest.NewRequest("POST", "/api/emails/bulk-mark-unread", strings.NewReader("{bad"))
-	rr := httptest.NewRecorder()
-	srv.server.Handler.ServeHTTP(rr, req)
-
-	if rr.Code != http.StatusBadRequest {
-		t.Errorf("expected status 400, got %d", rr.Code)
 	}
 }
 
